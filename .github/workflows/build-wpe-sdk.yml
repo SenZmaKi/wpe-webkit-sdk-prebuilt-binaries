@@ -95,7 +95,7 @@ jobs:
             libatk-bridge2.0-dev libatk1.0-dev libavif-dev libegl1-mesa-dev libenchant-2-dev libepoxy-dev \
             libfontconfig1-dev libfreetype6-dev libgcrypt20-dev libglib2.0-dev \
             libharfbuzz-dev libharfbuzz-icu0 libhyphen-dev libicu-dev libjpeg-dev \
-            libjxl-dev liblcms2-dev libopenjp2-7-dev libpng-dev libpsl-dev libsecret-1-dev libsoup-3.0-dev \
+            liblcms2-dev libopenjp2-7-dev libpng-dev libpsl-dev libsecret-1-dev libsoup-3.0-dev \
             libsqlite3-dev libssl-dev libtasn1-6-dev libunwind-dev libwayland-dev libwebp-dev libwoff-dev \
             libxkbcommon-dev libxml2-dev libxslt1-dev libzstd-dev wayland-protocols
 
