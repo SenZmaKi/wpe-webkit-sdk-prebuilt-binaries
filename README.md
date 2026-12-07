@@ -48,8 +48,16 @@ rebuilt and published without changing this repository.
 
 ## Publishing
 
-Run **Build WPE WebKit SDK** from Actions. It builds natively on
-`ubuntu-24.04` (`x86_64`) and `ubuntu-24.04-arm` (`aarch64`), produces checksums
-and machine-readable metadata, and publishes/replaces the assets on the chosen
-release tag. Start with two compilation jobs per architecture; WPE WebKit is
-memory intensive.
+Run **Build WPE WebKit SDK** from Actions. It builds inside native Ubuntu
+22.04 containers on `ubuntu-24.04` (`x86_64`) and `ubuntu-24.04-arm` (`aarch64`)
+hosts. GCC 12 satisfies WebKit's compiler requirement while keeping the target
+glibc baseline at 2.35. Before packaging, every SDK/runtime ELF is inspected
+with `readelf`; a requirement newer than glibc 2.35 fails the build. This checks
+symbol requirements, not GUI startup or browser functionality.
+
+The workflow produces checksums and machine-readable baseline metadata, and
+publishes/replaces assets on the chosen release tag. The default tag is
+`wpe-sdk-2.50.4-ubuntu22.04`, separate from the previous Ubuntu 24.04 artifacts.
+Consumers must build on a compatible baseline and use the matching SDK and
+runtime from this tag. Start with two compilation jobs per architecture; WPE
+WebKit is memory intensive.

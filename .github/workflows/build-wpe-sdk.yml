@@ -16,7 +16,7 @@ on:
       release_tag:
         description: Release tag that receives the SDK assets
         required: true
-        default: "wpe-sdk-2.50.4"
+        default: "wpe-sdk-2.50.4-ubuntu22.04"
         type: string
       build_jobs:
         description: Parallel compiler jobs per architecture (1-2 recommended)
@@ -43,13 +43,27 @@ jobs:
           - runner: ubuntu-24.04-arm
             architecture: aarch64
     runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 360
     env:
       WEBKIT_VERSION: ${{ inputs.webkit_version }}
       LIBWPE_VERSION: ${{ inputs.libwpe_version }}
       BUILD_JOBS: ${{ inputs.build_jobs }}
       ARCHITECTURE: ${{ matrix.architecture }}
+      CC: gcc-12
+      CXX: g++-12
+      DEBIAN_FRONTEND: noninteractive
     steps:
+      - name: Bootstrap Ubuntu 22.04 build environment
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install --yes --no-install-recommends ca-certificates curl git jq sudo xz-utils zstd
+          test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.35"
+
       - name: Check out repository
         uses: actions/checkout@v7
 
@@ -67,9 +81,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
-          key: wpe-${{ runner.os }}-${{ matrix.architecture }}-${{ inputs.webkit_version }}-${{ inputs.libwpe_version }}-${{ github.sha }}
+          key: wpe-ubuntu22.04-gcc12-${{ runner.os }}-${{ matrix.architecture }}-${{ inputs.webkit_version }}-${{ inputs.libwpe_version }}-${{ github.sha }}
           restore-keys: |
-            wpe-${{ runner.os }}-${{ matrix.architecture }}-${{ inputs.webkit_version }}-${{ inputs.libwpe_version }}-
+            wpe-ubuntu22.04-gcc12-${{ runner.os }}-${{ matrix.architecture }}-${{ inputs.webkit_version }}-${{ inputs.libwpe_version }}-
 
       - name: Install build dependencies
         shell: bash
@@ -77,7 +91,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            bison bubblewrap build-essential ccache cmake file flex gperf ninja-build pax-utils pkg-config python3 ruby ruby-dev unifdef \
+            bison bubblewrap build-essential gcc-12 g++-12 ccache cmake file flex gperf ninja-build pax-utils pkg-config python3 ruby ruby-dev unifdef \
             libatk-bridge2.0-dev libatk1.0-dev libavif-dev libegl1-mesa-dev libenchant-2-dev libepoxy-dev \
             libfontconfig1-dev libfreetype6-dev libgcrypt20-dev libglib2.0-dev \
             libharfbuzz-dev libharfbuzz-icu0 libhyphen-dev libicu-dev libjpeg-dev \
@@ -205,6 +219,7 @@ jobs:
           cp -a /usr/local/share/wpe-webkit-2.0 "$runtime_root/usr/local/share/"
           "$GITHUB_WORKSPACE/scripts/collect-runtime-dependencies.sh" "$runtime_root"
           find "$runtime_root" -type f -exec sh -c 'file -b "$1" | grep -q ELF && strip --strip-unneeded "$1" || true' _ {} \;
+          python3 scripts/check-glibc-baseline.py "$sdk_root" "$runtime_root"
           for archive in "$sdk_archive" "$runtime_archive"; do
             root="$sdk_root"
             [[ "$archive" == "$runtime_archive" ]] && root="$runtime_root"
@@ -212,7 +227,7 @@ jobs:
             (cd "$release_dir" && sha256sum "$archive" > "$archive.sha256")
             jq -n --arg webkitVersion "$WEBKIT_VERSION" --arg libwpeVersion "$LIBWPE_VERSION" --arg architecture "$ARCHITECTURE" \
               --arg kind "$([[ "$archive" == "$sdk_archive" ]] && printf sdk || printf runtime)" \
-              '{kind: $kind, webkitVersion: $webkitVersion, libwpeVersion: $libwpeVersion, architecture: $architecture, installPrefix: "/usr/local", featureProfile: "headless-no-media-no-webgl", runtimeDependencyPolicy: "recursive-appimage-excludelist"}' \
+              '{kind: $kind, webkitVersion: $webkitVersion, libwpeVersion: $libwpeVersion, architecture: $architecture, installPrefix: "/usr/local", buildBaseline: "ubuntu-22.04", glibcMaximum: "2.35", featureProfile: "headless-no-media-no-webgl", runtimeDependencyPolicy: "recursive-appimage-excludelist"}' \
               > "$release_dir/$archive.metadata.json"
           done
           tar -tJf "$release_dir/$sdk_archive" > "$RUNNER_TEMP/sdk-archive.list"
@@ -261,7 +276,7 @@ jobs:
           set -euo pipefail
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "WPE WebKit SDK $WEBKIT_VERSION" \
-              --notes "flutter_inappwebview_linux baseline: WPE WebKit $WEBKIT_VERSION and libwpe $LIBWPE_VERSION. Native x86_64 and aarch64 SDK/runtime archives."
+              --title "WPE WebKit SDK $WEBKIT_VERSION (Ubuntu 22.04)" \
+              --notes "flutter_inappwebview_linux baseline: WPE WebKit $WEBKIT_VERSION and libwpe $LIBWPE_VERSION. Native x86_64 and aarch64 SDK/runtime archives built on Ubuntu 22.04; every packaged ELF is checked for a maximum glibc requirement of 2.35."
           fi
           gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
